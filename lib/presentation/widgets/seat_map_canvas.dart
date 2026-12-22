@@ -22,12 +22,14 @@ class InteractiveSeatMap extends StatefulWidget {
 
 class _InteractiveSeatMapState extends State<InteractiveSeatMap> {
   void _handleTapUp(TapUpDetails details) {
+    // Convert touch to scene coordinates
     final Offset localTouch = widget.transformController.toScene(details.localPosition);
 
     for (final seat in widget.seats) {
       final dx = seat.x - localTouch.dx;
       final dy = seat.y - localTouch.dy;
-      if (sqrt(dx * dx + dy * dy) <= 7.0) {
+      // Hit detection radius (8px)
+      if (sqrt(dx * dx + dy * dy) <= 8.0) {
         widget.onSeatTapped(seat);
         break;
       }
@@ -40,9 +42,9 @@ class _InteractiveSeatMapState extends State<InteractiveSeatMap> {
       onTapUp: _handleTapUp,
       child: InteractiveViewer(
         transformationController: widget.transformController,
-        boundaryMargin: const EdgeInsets.all(300),
-        minScale: 0.5,
-        maxScale: 5.0,
+        boundaryMargin: const EdgeInsets.all(50),
+        minScale: 0.20, // Allows full zoom out to see all sections
+        maxScale: 4.5,
         child: SizedBox(
           width: 1200,
           height: 760,
@@ -66,41 +68,62 @@ class _SeatMapPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // 1. Draw Centered Stage (x: 400 to 800, y: 20 to 90)
     final stageRect = const Rect.fromLTWH(400, 20, 400, 70);
-    final stagePaint = Paint()..color = const Color(0xFF1E293B);
+    final stagePaint = Paint()
+      ..color = const Color(0xFF1E293B)
+      ..style = PaintingStyle.fill;
+
     final stageBorder = Paint()
-      ..color = const Color(0xFF475569)
+      ..color = const Color(0xFF64748B)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0;
 
-    final rrect = RRect.fromRectAndRadius(stageRect, const Radius.circular(8));
+    final rrect = RRect.fromRectAndRadius(stageRect, const Radius.circular(10));
     canvas.drawRRect(rrect, stagePaint);
     canvas.drawRRect(rrect, stageBorder);
 
+    // Text: STAGE
     final tp = TextPainter(
       text: const TextSpan(
-        text: 'STAGE',
-        style: TextStyle(color: Colors.white60, fontSize: 14, fontWeight: FontWeight.bold, letterSpacing: 3),
+        text: 'STAGE / PERFORMANCE AREA',
+        style: TextStyle(
+          color: Colors.white70,
+          fontSize: 14,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 3,
+        ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
     tp.paint(canvas, Offset(stageRect.center.dx - tp.width / 2, stageRect.center.dy - tp.height / 2));
 
+    // 2. Tier Color Map
     const tierColors = {
-      SeatTier.platinum: Color(0xFF818CF8),
-      SeatTier.gold: Color(0xFFFBBF24),
-      SeatTier.silver: Color(0xFF94A3B8),
-      SeatTier.bronze: Color(0xFFF87171),
+      SeatTier.platinum: Color(0xFF818CF8), // Purple
+      SeatTier.gold: Color(0xFFFBBF24),     // Amber
+      SeatTier.silver: Color(0xFF94A3B8),   // Silver / Slate
+      SeatTier.bronze: Color(0xFFF87171),   // Coral Red
     };
 
     final soldPaint = Paint()..color = const Color(0xFF334155);
     final blockedPaint = Paint()..color = const Color(0xFF0F172A);
-    final selectedPaint = Paint()..color = const Color(0xFF10B981);
+    final selectedPaint = Paint()..color = const Color(0xFF10B981); // Emerald Green
 
+    // 3. Draw All ~2,900 Seats in a single GPU pass
     for (final seat in seats) {
       final center = Offset(seat.x, seat.y);
+
       if (selectedIds.contains(seat.id)) {
-        canvas.drawCircle(center, 6.5, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 1.5);
+        // Selection highlight ring
+        canvas.drawCircle(
+          center,
+          6.5,
+          Paint()
+            ..color = Colors.white
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
         canvas.drawCircle(center, 4.2, selectedPaint);
       } else {
         switch (seat.status) {
@@ -111,7 +134,8 @@ class _SeatMapPainter extends CustomPainter {
             canvas.drawCircle(center, 4.0, blockedPaint);
             break;
           case SeatStatus.available:
-            canvas.drawCircle(center, 4.0, Paint()..color = tierColors[seat.tier] ?? Colors.grey);
+            final color = tierColors[seat.tier] ?? Colors.grey;
+            canvas.drawCircle(center, 4.0, Paint()..color = color);
             break;
         }
       }
