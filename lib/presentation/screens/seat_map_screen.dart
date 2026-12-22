@@ -1,0 +1,191 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../data/models/venue_models.dart';
+import '../../logic/booking/booking_bloc.dart';
+import '../widgets/seat_map_canvas.dart';
+
+class SeatMapScreen extends StatefulWidget {
+  const SeatMapScreen({super.key});
+
+  @override
+  State<SeatMapScreen> createState() => _SeatMapScreenState();
+}
+
+class _SeatMapScreenState extends State<SeatMapScreen> {
+  final TransformationController _controller = TransformationController();
+
+  @override
+  void initState() {
+    super.initState();
+    // Default camera positioning to center stage
+    _controller.value = Matrix4.identity()
+      ..translate(-150.0, -20.0)
+      ..scale(1.1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<BookingBloc, BookingState>(
+      listener: (context, state) {
+        if (state.conflictMessage != null) {
+          HapticFeedback.vibrate();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: Colors.redAccent,
+              content: Text(state.conflictMessage!),
+              action: state.suggestedSeat != null
+                  ? SnackBarAction(
+                      label: 'PICK ${state.suggestedSeat!.id}',
+                      textColor: Colors.white,
+                      onPressed: () {
+                        context.read<BookingBloc>().add(ToggleSeatEvent(state.suggestedSeat!));
+                      },
+                    )
+                  : null,
+            ),
+          );
+        }
+      },
+      builder: (context, state) {
+        return Scaffold(
+          backgroundColor: const Color(0xFF0F172A),
+          appBar: AppBar(
+            backgroundColor: const Color(0xFF1E293B),
+            title: const Text('Select Your Seats', style: TextStyle(fontSize: 16, color: Colors.white)),
+            actions: [
+              // Signature Moment Trigger Pill: Smart Pair Picker
+              Padding(
+                padding: const EdgeInsets.only(right: 12.0),
+                child: ActionChip(
+                  avatar: const Icon(Icons.auto_awesome, color: Colors.amber, size: 16),
+                  label: const Text('Find 2 Together', style: TextStyle(color: Colors.white, fontSize: 12)),
+                  backgroundColor: const Color(0xFF334155),
+                  onPressed: () => _pickBestAdjacentPair(context, state),
+                ),
+              ),
+            ],
+          ),
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final isTablet = constraints.maxWidth >= 768;
+
+              final mapWidget = InteractiveSeatMap(
+                seats: state.allSeats,
+                selectedSeatIds: state.selectedSeats.keys.toSet(),
+                onSeatTapped: (seat) {
+                  HapticFeedback.lightImpact();
+                  context.read<BookingBloc>().add(ToggleSeatEvent(seat));
+                },
+                transformController: _controller,
+              );
+
+              final summaryWidget = _buildOrderPanel(state);
+
+              if (isTablet) {
+                // Responsive side-by-side for tablets
+                return Row(
+                  children: [
+                    Expanded(flex: 7, child: mapWidget),
+                    const VerticalDivider(width: 1, color: Colors.white10),
+                    Expanded(flex: 3, child: summaryWidget),
+                  ],
+                );
+              }
+
+              // Phone Layout: Map + Floating Bottom Card
+              return Stack(
+                children: [
+                  mapWidget,
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    child: summaryWidget,
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  void _pickBestAdjacentPair(BuildContext context, BookingState state) {
+    // Find two contiguous seats in the Gold tier nearest stage
+    final goldSeats = state.allSeats.where((s) => s.tier == SeatTier.gold && s.status == SeatStatus.available).toList();
+    for (int i = 0; i < goldSeats.length - 1; i++) {
+      if (goldSeats[i].row == goldSeats[i + 1].row && (goldSeats[i].number - goldSeats[i + 1].number).abs() == 1) {
+        context.read<BookingBloc>().add(ToggleSeatEvent(goldSeats[i]));
+        context.read<BookingBloc>().add(ToggleSeatEvent(goldSeats[i + 1]));
+
+        // Pan camera to that seat location
+        _controller.value = Matrix4.identity()
+          ..translate(-goldSeats[i].x + 200, -goldSeats[i].y + 200)
+          ..scale(2.2);
+
+        HapticFeedback.heavyImpact();
+        break;
+      }
+    }
+  }
+
+  Widget _buildOrderPanel(BookingState state) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: const BoxDecoration(
+        color: Color(0xFF1E293B),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('${state.selectedSeats.length}/6 Seats Selected', style: const TextStyle(color: Colors.white70)),
+                Text('Total: ৳${state.totalAmount}', style: const TextStyle(color: Color(0xFF10B981), fontSize: 18, fontWeight: FontWeight.bold)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF6366F1), padding: const EdgeInsets.symmetric(vertical: 14)),
+                onPressed: state.selectedSeats.isEmpty ? null : () => _showConfirmationModal(context, state),
+                child: const Text('Confirm Booking', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showConfirmationModal(BuildContext context, BookingState state) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1E293B),
+      builder: (_) => Container(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.check_circle_outline, color: Color(0xFF10B981), size: 56),
+            const SizedBox(height: 12),
+            const Text('Booking Confirmed!', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text('Seats: ${state.selectedSeats.keys.join(", ")}', style: const TextStyle(color: Colors.white70)),
+            Text('Amount: ৳${state.totalAmount}', style: const TextStyle(color: Colors.white70)),
+            const SizedBox(height: 16),
+            ElevatedButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
+          ],
+        ),
+      ),
+    );
+  }
+}
