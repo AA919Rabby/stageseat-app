@@ -131,7 +131,7 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
     }
   }
 
-  Widget _buildOrderPanel(BookingState state) {
+ Widget _buildOrderPanel(BookingState state) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
@@ -144,20 +144,41 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
               children: [
-                Text('${state.selectedSeats.length}/6 Seats Selected', style: const TextStyle(color: Colors.white70)),
-                Text('Total: ৳${state.totalAmount}', style: const TextStyle(color: Color(0xFF10B981), fontSize: 18, fontWeight: FontWeight.bold)),
+                Text(
+                  '${state.selectedSeats.length}/6 Seats Selected',
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+                Text(
+                  'Total: ৳${state.totalAmount}',
+                  style: const TextStyle(
+                    color: Color(0xFF10B981),
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF6366F1), padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: state.selectedSeats.isEmpty ? null : () => _showConfirmationModal(context, state),
-                child: const Text('Confirm Booking', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF6366F1),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                onPressed: state.selectedSeats.isEmpty
+                    ? null
+                    : () => _showConfirmationModal(context, state),
+                child: const Text(
+                  'Confirm Booking',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                ),
               ),
             ),
           ],
